@@ -18,7 +18,7 @@ guardrails and an MCP server speaking a common interface contract.
 
 | Corpus | Jurisdiction | Archetype | MCP | Status |
 |---|---|---|---|---|
-| [executive-regulatory-frameworks](https://github.com/OregonAI/executive-rehttps://github.com/OregonAI/.github/new/main?profile_readme=1gulatory-frameworks) | Oregon (executive) | document | ✅ | Active |
+| [executive-regulatory-frameworks](https://github.com/OregonAI/executive-regulatory-frameworks) | Oregon (executive) | document | ✅ | Active |
 | oregon-records-retention | Oregon | document | — | Planned |
 | oregon-legislature | Oregon | api | — | Planned |
 | oregon-budget | Oregon | hybrid | — | Planned |
