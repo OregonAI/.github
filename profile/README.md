@@ -27,7 +27,8 @@ registry beats two hand-kept ones.
 
 ## The graph we're building
 
-bill → statute → rule → policy → standard → dollars → audit → *revision*.
+bill → statute → rule → policy → standard → dollars → audit →
+**federal requirement** → *revision*.
 Each corpus adds nodes and edge types; the shared `resolve_citation` contract
 lets agents walk across corpora. *revision* is the exception — every corpus is a
 git repository, so its history already is the diff trail; it will never be a
