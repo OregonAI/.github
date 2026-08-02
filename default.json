@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Org-wide Renovate preset (corpus-toolkit#9). Every corpus repo extends this via its renovate.json. The point: a corpus-toolkit release becomes ONE grouped PR per repo covering all three pin styles — `uses: ...@vX` on reusable workflows, `toolkit-ref: vX` / bare `ref: vX` inputs, and the requirements.txt git pin — instead of ~20% of merged PRs being hand-written propagation.",
+  "extends": ["config:recommended"],
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "description": "Everything corpus-toolkit moves together, one PR per repo per release.",
+      "matchPackageNames": ["OregonAI/corpus-toolkit", "OregonAI/corpus-toolkit/**"],
+      "groupName": "corpus-toolkit"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "toolkit-ref: inputs and the bare `ref:` of toolkit checkouts in workflows. In these repos every semver `ref:` IS a corpus-toolkit checkout (verified across the org, 2026-08-02); a future non-toolkit semver ref would need an exclusion here.",
+      "fileMatch": ["^\\.github/workflows/.*\\.ya?ml$"],
+      "matchStrings": [
+        "toolkit-ref:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+        "ref:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "OregonAI/corpus-toolkit"
+    },
+    {
+      "customType": "regex",
+      "description": "The pip git pin in requirements files and inline `pip install` strings in workflows (oregon-budget ci.yml:85 and ERF validate-frontmatter.yml:132 carry this shape outside requirements.txt).",
+      "fileMatch": ["(^|/)requirements[^/]*\\.txt$", "^\\.github/workflows/.*\\.ya?ml$"],
+      "matchStrings": [
+        "corpus-toolkit(?:\\[[^\\]]*\\])? @ git\\+https://github\\.com/OregonAI/corpus-toolkit@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "OregonAI/corpus-toolkit"
+    }
+  ]
+}
