@@ -32,6 +32,12 @@ on:
         type: string
         required: false
         default: "."
+      ref:
+        description: Commit, branch or tag to build (default the triggering commit). Used to
+          rebuild exactly what deployed.txt says the deploy host serves.
+        type: string
+        required: false
+        default: ""
       free-disk:
         description: Remove preinstalled toolchains first (ERF's image is ~4 GB)
         type: boolean
@@ -58,6 +64,7 @@ jobs:
       - name: Check out (depth 1, keeps .git, as deploy.sh's clone does)
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 1
           persist-credentials: false
 
