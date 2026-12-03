@@ -113,3 +113,20 @@ jobs:
             echo "\`${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.full }}\`"
             echo "(also \`:${{ steps.meta.outputs.short }}\`)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # For corpus images: print the facts that prove parity with the deploy host's build of the
+      # same commit (platform-deploy's deploy.sh). Not a gate; images without /repo skip it.
+      - name: Corpus facts
+        continue-on-error: true
+        env:
+          IMG: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.full }}
+        run: |
+          docker pull -q "$IMG" >/dev/null
+          docker run --rm --entrypoint sh "$IMG" -c '
+            cd /repo 2>/dev/null && [ -d .git ] || { echo "not a corpus image"; exit 0; }
+            echo "head=$(git rev-parse HEAD)"
+            echo "dirty=$(git status --porcelain | wc -l)"
+            python3 -c "import sqlite3;print(\"fts_docs=\"+str(sqlite3.connect(\"_meta/.cache/fts.db\").execute(\"select count(*) from docs\").fetchone()[0]))"
+            python3 -c "import importlib.metadata as m;print(\"toolkit=\"+m.version(\"corpus-toolkit\"))"
+            echo "files=$(git ls-files | wc -l)"
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
