@@ -1,4 +1,4 @@
-# Build a repo's Dockerfile and push it to GHCR, tagged with the commit.
+# Build a repo's Dockerfile and push it to ghcr.io/<owner>/<name>, tagged with the commit.
 #
 # Replaces the build half of platform-deploy's scripts/deploy.sh for the home k3s cluster
 # (morficflux/k3s-deploy, docs/migration.md). Kargo watches the pushed tags and promotes them.
@@ -23,7 +23,7 @@ on:
   workflow_call:
     inputs:
       image:
-        description: Image name under ghcr.io/oregonai/ (default <repo>-mcp, lowercase)
+        description: Image name under ghcr.io/<owner>/ (default <repo>-mcp, lowercase)
         type: string
         required: false
         default: ""
@@ -73,13 +73,15 @@ jobs:
         env:
           INPUT_IMAGE: ${{ inputs.image }}
           REPO_NAME: ${{ github.event.repository.name }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           name="${INPUT_IMAGE:-${REPO_NAME}-mcp}"
           name="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
           full="$(git rev-parse HEAD)"
           short="$(git rev-parse --short HEAD)"
           test -z "$(git status --porcelain)" || { echo "working tree not clean"; git status; exit 1; }
-          echo "image=ghcr.io/oregonai/$name" >> "$GITHUB_OUTPUT"
+          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "image=ghcr.io/$owner/$name" >> "$GITHUB_OUTPUT"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "short=$short" >> "$GITHUB_OUTPUT"
 
