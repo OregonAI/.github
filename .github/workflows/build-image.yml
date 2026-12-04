@@ -17,6 +17,12 @@
 #     context (BuildKit clones that itself and drops .git).
 #   - No build args. The repo's own Dockerfile and .dockerignore decide everything else.
 #   - Tags: the full commit sha (what Kargo and the cluster use) and deploy.sh's short sha.
+#
+# REBUILDS (inputs.ref set) DO NOT GET THE FULL-SHA TAG unless `promotable: true`. The k3s-deploy
+# Kargo Warehouses pick the newest build whose tag is a 40-char sha, and most Stages auto-promote,
+# so a rebuild of an old commit pushed as :<full sha> would become new Freight and roll production
+# back to it. A rebuild is pushed as :rebuild-<full sha> (and :<short sha>) instead, which the
+# Warehouses' tag regex ignores.
 name: build-image
 
 on:
@@ -36,10 +42,20 @@ on:
         description: Commit, branch or tag to build (default the triggering commit). Used to
           rebuild exactly what deployed.txt says the deploy host serves. An abbreviated commit
           sha (7-39 hex chars) is resolved to the full sha through the GitHub API first, because
-          a depth-1 checkout cannot resolve a short sha itself.
+          a depth-1 checkout cannot resolve a short sha itself. The rebuild is tagged
+          rebuild-<full sha> and <short sha>, NOT <full sha>, so Kargo does not pick it up and
+          auto-promote it over what the cluster runs; see `promotable`.
         type: string
         required: false
         default: ""
+      promotable:
+        description: With `ref` set, also push the <full sha> tag that Kargo Warehouses watch.
+          DANGER - the Warehouses select the newest build and most Stages auto-promote, so the
+          rebuilt (older) commit becomes new Freight and is rolled out over whatever newer commit
+          the cluster runs. Only for seeding a Stage with auto-promotion off. No effect without `ref`.
+        type: boolean
+        required: false
+        default: false
       free-disk:
         description: Remove preinstalled toolchains first (ERF's image is ~4 GB)
         type: boolean
@@ -96,6 +112,8 @@ jobs:
           INPUT_IMAGE: ${{ inputs.image }}
           REPO_NAME: ${{ github.event.repository.name }}
           OWNER: ${{ github.repository_owner }}
+          REF: ${{ inputs.ref }}
+          PROMOTABLE: ${{ inputs.promotable }}
         run: |
           name="${INPUT_IMAGE:-${REPO_NAME}-mcp}"
           name="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
@@ -103,9 +121,22 @@ jobs:
           short="$(git rev-parse --short HEAD)"
           test -z "$(git status --porcelain)" || { echo "working tree not clean"; git status; exit 1; }
           owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
-          echo "image=ghcr.io/$owner/$name" >> "$GITHUB_OUTPUT"
+          image="ghcr.io/$owner/$name"
+          # Main tag: the full sha, which Kargo watches. A rebuild of a given ref gets a tag the
+          # Warehouses' ^[0-9a-f]{40}$ regex ignores, unless the caller opts in (see header).
+          if [[ -n "$REF" && "$PROMOTABLE" != "true" ]]; then
+            tag="rebuild-$full"
+            echo "::notice::rebuild of '$REF': pushed as :$tag and :$short, not :$full, so Kargo does not promote it (set promotable: true to push :$full)"
+          else
+            tag="$full"
+            if [[ -n "$REF" ]]; then
+              echo "::warning::promotable rebuild of '$REF': pushing :$full, which Kargo will see as the newest build and may auto-promote over newer commits"
+            fi
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -121,7 +152,7 @@ jobs:
           context: ${{ inputs.context }}
           push: true
           tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.full }}
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.short }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -134,7 +165,7 @@ jobs:
         run: |
           {
             echo "### Image"
-            echo "\`${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.full }}\`"
+            echo "\`${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}\`"
             echo "(also \`:${{ steps.meta.outputs.short }}\`)"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -143,7 +174,7 @@ jobs:
       - name: Corpus facts
         continue-on-error: true
         env:
-          IMG: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.full }}
+          IMG: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
         run: |
           docker pull -q "$IMG" >/dev/null
           docker run --rm --entrypoint sh "$IMG" -c '
