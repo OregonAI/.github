@@ -57,10 +57,10 @@ on:
         required: false
         default: false
       free-disk:
-        description: Remove preinstalled toolchains first (ERF's image is ~4 GB)
+        description: Remove preinstalled toolchains first (~2 min). Only ERF needs it (its image is ~4 GB); its caller sets it.
         type: boolean
         required: false
-        default: true
+        default: false
 
 permissions:
   contents: read
