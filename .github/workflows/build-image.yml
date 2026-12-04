@@ -34,7 +34,9 @@ on:
         default: "."
       ref:
         description: Commit, branch or tag to build (default the triggering commit). Used to
-          rebuild exactly what deployed.txt says the deploy host serves.
+          rebuild exactly what deployed.txt says the deploy host serves. An abbreviated commit
+          sha (7-39 hex chars) is resolved to the full sha through the GitHub API first, because
+          a depth-1 checkout cannot resolve a short sha itself.
         type: string
         required: false
         default: ""
@@ -61,10 +63,30 @@ jobs:
           sudo docker image prune -af >/dev/null
           df -h /
 
+      # actions/checkout fetches with depth 1, which can only resolve branches, tags and full
+      # 40-char shas. Turn an abbreviated sha into the full one first; pass anything else through.
+      - name: Resolve ref
+        id: ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [[ "$REF" =~ ^[0-9a-fA-F]{7,39}$ ]]; then
+            sha="$(gh api "repos/$REPO/commits/$REF" -q .sha)" || {
+              echo "::error::could not resolve ref '$REF' to a commit in $REPO (unknown or ambiguous short sha?)"
+              exit 1
+            }
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::unexpected sha '$sha' for ref '$REF'"; exit 1; }
+            echo "resolved $REF -> $sha"
+            REF="$sha"
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
       - name: Check out (depth 1, keeps .git, as deploy.sh's clone does)
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ steps.ref.outputs.ref }}
           fetch-depth: 1
           persist-credentials: false
 
